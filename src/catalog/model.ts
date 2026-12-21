@@ -15,12 +15,30 @@ export interface Pixel { id: string; enabled: boolean }
 export const choiceStyles = ['dropdown', 'buttons'] as const
 export type ChoiceStyle = typeof choiceStyles[number]
 
-export interface CheckoutSettings {
+export interface LegacyCheckoutSettings {
   variants: ChoiceStyle
   method: ChoiceStyle
   quantity: boolean
   breakdown: boolean
 }
+
+/** Elements of the checkout card, in display order. `text` may appear several times; every other type at most once. */
+export const checkoutElementTypes = ['header', 'selectionTitle', 'variants', 'quantity', 'contactTitle', 'name', 'phone', 'wilaya', 'commune', 'method', 'address', 'breakdown', 'summary', 'text'] as const
+export type CheckoutElementType = typeof checkoutElementTypes[number]
+/** Elements an order cannot be placed without: they can be moved but never removed. */
+export const requiredCheckoutElements = ['variants', 'name', 'phone', 'wilaya', 'commune', 'method', 'address', 'summary'] as const satisfies readonly CheckoutElementType[]
+export const styledCheckoutElements = ['variants', 'method'] as const satisfies readonly CheckoutElementType[]
+export const maxCheckoutTexts = 5
+
+export interface CheckoutElement {
+  id: string
+  type: CheckoutElementType
+  style?: ChoiceStyle
+  text?: string
+  textAr?: string
+}
+
+export interface CheckoutSettings { layout: CheckoutElement[] }
 
 export interface Rate { enabled: boolean; home: number | null; desk: number | null }
 
@@ -122,7 +140,12 @@ export interface Receipt {
 export const defaultStore: Store = { name: 'Kanz', logo: '', color: '#23563d', phone: '', whatsapp: '', language: 'fr' }
 export const defaultDelivery: Delivery = { defaultPrice: null, free: false, desk: false, rates: {} }
 export const defaultPixel: Pixel = { id: '', enabled: false }
-export const defaultCheckout: CheckoutSettings = { variants: 'buttons', method: 'buttons', quantity: true, breakdown: true }
+export function checkoutFromLegacy({ variants, method, quantity, breakdown }: LegacyCheckoutSettings): CheckoutSettings {
+  const types: CheckoutElementType[] = ['header', 'selectionTitle', 'variants', ...(quantity ? ['quantity' as const] : []), 'contactTitle', 'name', 'phone', 'wilaya', 'commune', 'method', 'address', ...(breakdown ? ['breakdown' as const] : []), 'summary']
+  return { layout: types.map((type) => ({ id: type, type, ...(type === 'variants' ? { style: variants } : type === 'method' ? { style: method } : {}) })) }
+}
+
+export const defaultCheckout: CheckoutSettings = checkoutFromLegacy({ variants: 'buttons', method: 'buttons', quantity: true, breakdown: true })
 
 export const defaultProduct: ProductInput = {
   slug: '', name: '', nameAr: '', description: '', descriptionAr: '', price: 0, originalPrice: null,

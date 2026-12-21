@@ -1,10 +1,10 @@
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { getDb } from '../../db/index.js'
 import { funnels, products, settings } from '../../db/schema.js'
-import { defaultCheckout, defaultDelivery, defaultPixel, defaultStore } from '../catalog/model.js'
+import { checkoutFromLegacy, defaultCheckout, defaultDelivery, defaultPixel, defaultStore } from '../catalog/model.js'
 import type { Delivery, FunnelInput, Pixel, Place, ProductInput, Store } from '../catalog/model.js'
 import { productVariants } from '../catalog/variants.js'
-import { checkoutInput } from './validation.js'
+import { checkoutInput, legacyCheckoutInput } from './validation.js'
 import geography from './geography.json'
 
 type GeoRow = [string, string, string, [string, string, string][]]
@@ -23,11 +23,12 @@ export async function readSettings() {
   const rows = await getDb().select().from(settings)
   const values = Object.fromEntries(rows.map((row) => [row.key, row.value]))
   const checkout = checkoutInput.safeParse(values.checkout)
+  const legacy = checkout.success ? null : legacyCheckoutInput.safeParse(values.checkout)
   return {
     store: (values.store ?? defaultStore) as Store,
     pixel: (values.pixel ?? defaultPixel) as Pixel,
     delivery: (values.delivery ?? defaultDelivery) as Delivery,
-    checkout: checkout.success ? checkout.data : defaultCheckout,
+    checkout: checkout.success ? checkout.data : legacy?.success ? checkoutFromLegacy(legacy.data) : defaultCheckout,
   }
 }
 

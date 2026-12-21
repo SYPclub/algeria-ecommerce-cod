@@ -2,10 +2,10 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, errorCode, payload } from '../catalog/browser.js'
 import type { PublicSettings } from '../catalog/loaders.js'
-import type { CheckoutSettings, ChoiceStyle, Delivery, Language, Pixel, Rate, Store } from '../catalog/model.js'
+import type { Delivery, Language, Pixel, Rate, Store } from '../catalog/model.js'
 import { Feedback, ImagePicker, Toggle, nullableNumber, useAdmin } from './shared.js'
 
-function useSave<Value>(key: 'store' | 'delivery' | 'pixel' | 'checkout', onSaved: (value: Value) => void) {
+export function useSave<Value>(key: 'store' | 'delivery' | 'pixel' | 'checkout', onSaved: (value: Value) => void) {
   const { tr } = useAdmin()
   const [state, setState] = useState({ pending: false, error: '', saved: false })
   async function save(event: FormEvent<HTMLFormElement>, value: Value) {
@@ -18,33 +18,6 @@ function useSave<Value>(key: 'store' | 'delivery' | 'pixel' | 'checkout', onSave
     } catch (error) { setState({ pending: false, error: errorCode(error), saved: false }) }
   }
   return { save, pending: state.pending, feedback: <Feedback error={state.error} success={state.saved ? tr('Paramètres enregistrés.', 'تم حفظ الإعدادات.') : ''} /> }
-}
-
-export function CheckoutAdmin({ value, onSaved }: { value: CheckoutSettings; onSaved: (value: CheckoutSettings) => void }) {
-  const { tr } = useAdmin()
-  const [checkout, setCheckout] = useState(value)
-  const control = useSave('checkout', onSaved)
-  const styles = [
-    ['variants', tr('Variantes du produit', 'خيارات المنتج')],
-    ['method', tr('Mode de livraison', 'طريقة التوصيل')],
-  ] as const
-  return <form className="admin-card admin-form" onSubmit={(event) => void control.save(event, checkout)}>
-    <h3>{tr('Formulaire de commande', 'استمارة الطلب')}</h3>
-    <p className="muted">{tr('Ces réglages s’appliquent aux fiches produit et aux pages de vente. Pour ajouter ou supprimer des variantes, ouvrez Produits → Variantes.', 'تُطبَّق هذه الإعدادات على صفحات المنتجات وصفحات البيع. لإضافة خيارات المنتج أو حذفها، انتقل إلى المنتجات ← خيارات المنتج.')}</p>
-    {control.feedback}
-    <div className="fields">{styles.map(([key, label]) => <label key={key}>{label}
-      <select value={checkout[key]} onChange={(event) => setCheckout((current) => ({ ...current, [key]: event.target.value as ChoiceStyle }))}>
-        <option value="buttons">{tr('Boutons de choix', 'أزرار الاختيار')}</option>
-        <option value="dropdown">{tr('Liste déroulante', 'قائمة منسدلة')}</option>
-      </select>
-    </label>)}</div>
-    <div className="toggle-row">
-      <Toggle label={tr('Afficher la quantité', 'إظهار الكمية')} checked={checkout.quantity} onChange={(quantity) => setCheckout((current) => ({ ...current, quantity }))} />
-      <Toggle label={tr('Afficher le détail des prix', 'إظهار تفاصيل السعر')} checked={checkout.breakdown} onChange={(breakdown) => setCheckout((current) => ({ ...current, breakdown }))} />
-    </div>
-    <p className="muted">{tr('Quantité masquée : une unité par commande. Les coordonnées, les frais de livraison et le total restent visibles.', 'عند إخفاء الكمية تُطلب قطعة واحدة. تبقى بيانات التوصيل ورسومه والإجمالي ظاهرة.')}</p>
-    <button type="submit" className="button primary" disabled={control.pending}>{tr('Enregistrer le formulaire', 'حفظ الاستمارة')}</button>
-  </form>
 }
 
 export function StoreAdmin({ value, onSaved }: { value: Store; onSaved: (value: Store) => void }) {

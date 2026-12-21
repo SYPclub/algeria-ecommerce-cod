@@ -5,7 +5,7 @@ Kanz is a bilingual Algerian store for physical products with cash-on-delivery c
 ## Architecture
 
 - `src/routes/` contains TanStack Start storefront routes, `/admin`, and the `/api/*` server route. The Netlify Start adapter packages the server; do not add a competing standalone server or SPA rewrite.
-- `src/catalog/` contains shared models, localized storefront components, the checkout, and browser-only consent/tracking. `src/admin/` contains the six admin sections and reusable controls. Shared Tailwind and CSS styles live in `src/styles.css`.
+- `src/catalog/` contains shared models, localized storefront components, the checkout, and browser-only consent/tracking. `src/admin/` contains the admin sections and reusable controls. Shared Tailwind and CSS styles live in `src/styles.css`.
 - `src/server/` contains endpoint handlers, Zod validation, catalog queries, transactional order logic and the compact public geography directory. `db/schema.ts` and `db/index.ts` define the Drizzle schema and lazy Netlify Database connection. Include a migration under `netlify/database/migrations/` whenever the schema changes.
 - Public marketing assets are in `public/`. Uploaded images go to Netlify Blobs. Facts shared with shoppers are kept separate from admin-only orders, and every admin API operation checks the Netlify Identity `admin` role on the server.
 

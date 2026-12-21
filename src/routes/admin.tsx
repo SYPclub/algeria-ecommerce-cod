@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { acceptInvite, handleAuthCallback, login, logout, requestPasswordRecovery, updateUser } from '@netlify/identity'
-import { ArrowLeft, Box, ClipboardList, Globe2, LayoutTemplate, LockKeyhole, LogOut, Radio, Settings2, Truck } from 'lucide-react'
+import { ArrowLeft, Box, ClipboardList, Globe2, ListChecks, LayoutTemplate, LockKeyhole, LogOut, Radio, Settings2, Truck } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api, errorCode, storage } from '../catalog/browser.js'
@@ -11,11 +11,12 @@ import { local } from '../catalog/model.js'
 import { ProductsAdmin } from '../admin/products.js'
 import { FunnelsAdmin } from '../admin/funnels.js'
 import { OrdersAdmin } from '../admin/orders.js'
-import { CheckoutAdmin, DeliveryAdmin, PixelAdmin, StoreAdmin } from '../admin/settings.js'
+import { CheckoutBuilder } from '../admin/checkout-builder.js'
+import { DeliveryAdmin, PixelAdmin, StoreAdmin } from '../admin/settings.js'
 import { AdminLocale, Feedback, Loading, useAdmin, useRemote } from '../admin/shared.js'
 
 type Mode = 'checking' | 'login' | 'forgot' | 'invite' | 'recovery' | 'forbidden' | 'ready'
-type Area = 'products' | 'funnels' | 'orders' | 'delivery' | 'pixel' | 'store'
+type Area = 'products' | 'funnels' | 'orders' | 'checkout' | 'delivery' | 'pixel' | 'store'
 
 export const Route = createFileRoute('/admin')({
   head: () => ({ meta: [{ title: 'Administration — Kanz' }, { name: 'robots', content: 'noindex, nofollow' }] }),
@@ -129,6 +130,7 @@ function Dashboard({ email, onLogout, languageButton, error }: { email: string; 
     { id: 'products', title: tr('Produits', 'المنتجات'), icon: Box },
     { id: 'funnels', title: tr('Pages de vente', 'صفحات البيع'), icon: LayoutTemplate },
     { id: 'orders', title: tr('Commandes', 'الطلبات'), icon: ClipboardList },
+    { id: 'checkout', title: tr('Formulaire de commande', 'استمارة الطلب'), icon: ListChecks },
     { id: 'delivery', title: tr('COD et livraison', 'الدفع عند الاستلام والتوصيل'), icon: Truck },
     { id: 'pixel', title: 'Meta Pixel', icon: Radio },
     { id: 'store', title: tr('Paramètres boutique', 'إعدادات المتجر'), icon: Settings2 },
@@ -144,10 +146,8 @@ function Dashboard({ email, onLogout, languageButton, error }: { email: string; 
           {area === 'products' && <ProductsAdmin config={config} />}
           {area === 'funnels' && <FunnelsAdmin config={config} />}
           {area === 'orders' && <OrdersAdmin config={config} />}
-          {area === 'delivery' && <div className="admin-stack">
-            <CheckoutAdmin value={config.checkout} onSaved={(checkout) => setUpdates((current) => ({ ...current, checkout }))} />
-            <DeliveryAdmin config={config} onSaved={(delivery) => setUpdates((current) => ({ ...current, delivery }))} />
-          </div>}
+          {area === 'checkout' && <CheckoutBuilder config={config} onSaved={(checkout) => setUpdates((current) => ({ ...current, checkout }))} />}
+          {area === 'delivery' && <DeliveryAdmin config={config} onSaved={(delivery) => setUpdates((current) => ({ ...current, delivery }))} />}
           {area === 'pixel' && <PixelAdmin value={config.pixel} onSaved={(pixel) => setUpdates((current) => ({ ...current, pixel }))} />}
           {area === 'store' && <StoreAdmin value={config.store} onSaved={(store) => setUpdates((current) => ({ ...current, store }))} />}
         </> : remote.error ? <button type="button" className="button secondary" onClick={remote.reload}>{tr('Réessayer', 'حاول مجدداً')}</button> : <Loading />}
