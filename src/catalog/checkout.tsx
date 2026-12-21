@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, errorCode, payload, storage } from './browser.js'
 import { DirectionArrow, useLocale } from './layout.js'
-import { feeFor, normalizePhone, validMobile } from './model.js'
-import type { Method, OrderDetails, Place, Product, Receipt } from './model.js'
+import { feeFor, local, normalizePhone, validMobile } from './model.js'
+import type { CheckoutElement, CheckoutElementType, Method, OrderDetails, Place, Product, Receipt } from './model.js'
 import type { PublicSettings } from './loaders.js'
 import { useTracking } from './tracking.js'
 import { ChoiceField, VariantPicker } from './variant-picker.js'
@@ -45,7 +45,7 @@ export function Checkout({ config, product, selection, funnelId, preview = false
   const fee = feeFor(delivery, product, order.wilaya, order.method)
   const subtotal = selection.unitPrice * order.quantity
   const total = fee === null ? null : subtotal + fee
-  const showProductFields = product.variants.length > 0 || checkout.quantity
+  const showProductFields = product.variants.length > 0 || checkout.layout.some(({ type }) => type === 'quantity')
 
   useEffect(() => {
     if (preview || confirmed || !card.current) return
@@ -129,33 +129,41 @@ export function Checkout({ config, product, selection, funnelId, preview = false
 
   if (confirmed) return <section className="checkout-card simple-state" id="commande"><CheckCircle2 /><h2>{tr('Commande reçue', 'تم استلام الطلب')}</h2><p>{tr('Référence', 'المرجع')} <b dir="ltr">{confirmed.id.slice(0, 8)}</b> · {money(confirmed.total)}</p></section>
 
-  return <section ref={card} className="checkout-card" id="commande" aria-labelledby="order-heading" tabIndex={-1}>
-    <div className="checkout-head"><span className="checkout-mark"><PackageCheck size={22} strokeWidth={1.7} /></span><div><h2 id="order-heading">{tr('Votre commande', 'طلبك')}</h2><p>{tr('Payez uniquement à la livraison.', 'ادفع عند الاستلام فقط.')}</p></div></div>
-    {!eligible.length && <p className="notice">{tr('La livraison n’est pas encore disponible pour ce produit.', 'التوصيل غير متاح لهذا المنتج حالياً.')}</p>}
-    {preview && <p className="notice">{tr('Aperçu : aucune commande ne sera envoyée.', 'معاينة: لن يُرسل أي طلب.')}</p>}
-    <form className="checkout-form" onSubmit={submit} onFocus={startCheckout}>
-      {showProductFields && <div className="checkout-step span-all">
-        <h3 className="span-all"><span>01</span>{tr('Votre sélection', 'اختيارك')}</h3>
-        <VariantPicker groups={product.variants} selection={selection} style={checkout.variants} disabled={busy} />
-        {checkout.quantity && <label className="checkout-quantity">{tr('Quantité', 'الكمية')}<input required type="number" inputMode="numeric" min={1} max={30} step={1} value={order.quantity || ''} onChange={(event) => update('quantity', Number(event.target.value))} /></label>}
-      </div>}
-      <div className="checkout-step span-all">
-        <h3 className="span-all"><span>{showProductFields ? '02' : '01'}</span>{tr('Coordonnées et livraison', 'بياناتك والتوصيل')}</h3>
-        <label>{tr('Nom complet', 'الاسم الكامل')}<input required minLength={2} maxLength={100} value={order.name} onChange={(e) => update('name', e.target.value)} autoComplete="name" placeholder={tr('Nom et prénom', 'الاسم واللقب')} /></label>
-        <label>{tr('Téléphone', 'رقم الهاتف')}<input required type="tel" inputMode="tel" maxLength={35} dir="ltr" value={order.phone} onChange={(e) => update('phone', e.target.value)} autoComplete="tel" placeholder="05 00 00 00 00" /></label>
-        <label>{tr('Wilaya', 'الولاية')}<select required value={order.wilaya} onChange={(e) => chooseWilaya(e.target.value)}><option value="">{tr('Sélectionnez votre wilaya', 'اختر ولايتك')}</option>{eligible.map((row) => <option key={row.code} value={row.code}>{row.code} — {row[language]}</option>)}</select></label>
-        <div className="checkout-commune"><label>{tr('Commune', 'البلدية')}<select required disabled={!order.wilaya || loading || loadingError} value={order.commune} onChange={(e) => update('commune', e.target.value)}><option value="">{loading ? tr('Chargement…', 'جارٍ التحميل…') : tr('Sélectionnez votre commune', 'اختر بلديتك')}</option>{communes.map((row) => <option key={row.code} value={row.code}>{row[language]}</option>)}</select></label>
-          {loadingError && <button type="button" className="text-button" onClick={() => setRetry((count) => count + 1)}>{tr('Réessayer', 'حاول مجدداً')}</button>}</div>
-        {methods.length > 1 && <div className="span-all"><ChoiceField label={tr('Mode de livraison', 'طريقة التوصيل')} style={checkout.method} value={order.method} options={methods} onChange={(value) => update('method', value)} disabled={busy} /></div>}
-        {methods.length === 1 && <p className="checkout-method span-all">{tr('Livraison', 'التوصيل')} · <strong>{methods[0].label}</strong></p>}
-        {order.wilaya && order.method === 'home' && <label className="span-all">{tr('Adresse', 'العنوان')}<input required autoComplete="street-address" minLength={4} maxLength={250} value={order.address} onChange={(e) => update('address', e.target.value)} placeholder={tr('Rue, quartier, numéro…', 'الشارع، الحي، الرقم…')} /></label>}
-      </div>
-      <dl className="checkout-totals span-all" aria-live="polite">
-        {checkout.breakdown && <><div><dt>{tr('Prix unitaire', 'سعر القطعة')}</dt><dd>{money(selection.unitPrice)}</dd></div>
-          {order.quantity > 1 && <div><dt>{tr('Produit', 'المنتج')} × {order.quantity}</dt><dd>{money(subtotal)}</dd></div>}</>}
+  const layout = checkout.layout
+  const has = (type: CheckoutElementType) => layout.some((element) => element.type === type)
+  const header = has('header')
+  let step = 0
+  const renderElement = (element: CheckoutElement) => {
+    switch (element.type) {
+      case 'header': return null
+      case 'selectionTitle': return showProductFields ? <h3 key={element.id} className="checkout-title span-all"><span>{String(++step).padStart(2, '0')}</span>{tr('Votre sélection', 'اختيارك')}</h3> : null
+      case 'contactTitle': return <h3 key={element.id} className="checkout-title span-all"><span>{String(++step).padStart(2, '0')}</span>{tr('Coordonnées et livraison', 'بياناتك والتوصيل')}</h3>
+      case 'variants': return product.variants.length ? <div key={element.id} className="checkout-variants span-all"><VariantPicker groups={product.variants} selection={selection} style={element.style ?? 'buttons'} disabled={busy} /></div> : null
+      case 'quantity': return <label key={element.id} className="checkout-quantity span-all">{tr('Quantité', 'الكمية')}<input required type="number" inputMode="numeric" min={1} max={30} step={1} value={order.quantity || ''} onChange={(event) => update('quantity', Number(event.target.value))} /></label>
+      case 'name': return <label key={element.id}>{tr('Nom complet', 'الاسم الكامل')}<input required minLength={2} maxLength={100} value={order.name} onChange={(e) => update('name', e.target.value)} autoComplete="name" placeholder={tr('Nom et prénom', 'الاسم واللقب')} /></label>
+      case 'phone': return <label key={element.id}>{tr('Téléphone', 'رقم الهاتف')}<input required type="tel" inputMode="tel" maxLength={35} dir="ltr" value={order.phone} onChange={(e) => update('phone', e.target.value)} autoComplete="tel" placeholder="05 00 00 00 00" /></label>
+      case 'wilaya': return <label key={element.id}>{tr('Wilaya', 'الولاية')}<select required value={order.wilaya} onChange={(e) => chooseWilaya(e.target.value)}><option value="">{tr('Sélectionnez votre wilaya', 'اختر ولايتك')}</option>{eligible.map((row) => <option key={row.code} value={row.code}>{row.code} — {row[language]}</option>)}</select></label>
+      case 'commune': return <div key={element.id} className="checkout-commune"><label>{tr('Commune', 'البلدية')}<select required disabled={!order.wilaya || loading || loadingError} value={order.commune} onChange={(e) => update('commune', e.target.value)}><option value="">{loading ? tr('Chargement…', 'جارٍ التحميل…') : tr('Sélectionnez votre commune', 'اختر بلديتك')}</option>{communes.map((row) => <option key={row.code} value={row.code}>{row[language]}</option>)}</select></label>
+        {loadingError && <button type="button" className="text-button" onClick={() => setRetry((count) => count + 1)}>{tr('Réessayer', 'حاول مجدداً')}</button>}</div>
+      case 'method': return methods.length > 1 ? <div key={element.id} className="span-all"><ChoiceField label={tr('Mode de livraison', 'طريقة التوصيل')} style={element.style ?? 'buttons'} value={order.method} options={methods} onChange={(value) => update('method', value)} disabled={busy} /></div>
+        : methods.length === 1 ? <p key={element.id} className="checkout-method span-all">{tr('Livraison', 'التوصيل')} · <strong>{methods[0].label}</strong></p> : null
+      case 'address': return order.wilaya && order.method === 'home' ? <label key={element.id} className="span-all">{tr('Adresse', 'العنوان')}<input required autoComplete="street-address" minLength={4} maxLength={250} value={order.address} onChange={(e) => update('address', e.target.value)} placeholder={tr('Rue, quartier, numéro…', 'الشارع، الحي، الرقم…')} /></label> : null
+      case 'breakdown': return <dl key={element.id} className="checkout-totals checkout-breakdown span-all"><div><dt>{tr('Prix unitaire', 'سعر القطعة')}</dt><dd>{money(selection.unitPrice)}</dd></div>
+        {order.quantity > 1 && <div><dt>{tr('Produit', 'المنتج')} × {order.quantity}</dt><dd>{money(subtotal)}</dd></div>}</dl>
+      case 'summary': return <dl key={element.id} className="checkout-totals span-all" aria-live="polite">
         <div><dt>{tr('Livraison', 'التوصيل')}</dt><dd>{fee === null ? tr('Selon la wilaya', 'حسب الولاية') : fee === 0 ? tr('Gratuite', 'مجاني') : money(fee)}</dd></div>
         <div className="total"><dt>{tr('Total à la livraison', 'الإجمالي عند الاستلام')}</dt><dd>{total === null ? '—' : money(total)}</dd></div>
       </dl>
+      case 'text': { const text = local(language, element.text ?? '', element.textAr ?? ''); return text ? <p key={element.id} className="checkout-text span-all">{text}</p> : null }
+    }
+  }
+
+  return <section ref={card} className="checkout-card" id="commande" aria-labelledby={header ? 'order-heading' : undefined} aria-label={header ? undefined : tr('Votre commande', 'طلبك')} tabIndex={-1}>
+    {header && <div className="checkout-head"><span className="checkout-mark"><PackageCheck size={22} strokeWidth={1.7} /></span><div><h2 id="order-heading">{tr('Votre commande', 'طلبك')}</h2><p>{tr('Payez uniquement à la livraison.', 'ادفع عند الاستلام فقط.')}</p></div></div>}
+    {!eligible.length && <p className="notice">{tr('La livraison n’est pas encore disponible pour ce produit.', 'التوصيل غير متاح لهذا المنتج حالياً.')}</p>}
+    {preview && <p className="notice">{tr('Aperçu : aucune commande ne sera envoyée.', 'معاينة: لن يُرسل أي طلب.')}</p>}
+    <form className="checkout-form" onSubmit={submit} onFocus={startCheckout}>
+      {layout.map(renderElement)}
       {error && <div ref={feedback} className="notice error span-all" role="alert">{errorText[error] ?? tr('La commande n’a pas pu être confirmée. Vérifiez les informations et réessayez.', 'تعذر تأكيد الطلب. تحقق من المعلومات وحاول مجدداً.')}{error === 'quote_changed' && <button className="text-button" type="button" onClick={() => window.location.reload()}>{tr('Actualiser', 'تحديث')}</button>}</div>}
       <div className={`checkout-action span-all${!preview && eligible.length ? ' mobile-order' : ''}`} data-in-view={inView}>
         <div className="mobile-order-price"><span>{total === null ? tr('Hors livraison', 'دون التوصيل') : tr('À la livraison', 'عند الاستلام')}</span><strong>{money(total ?? subtotal)}</strong></div>

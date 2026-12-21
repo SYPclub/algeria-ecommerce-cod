@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { choiceStyles, mediaPath, normalizePhone, statuses, validMobile, videoSource } from '../catalog/model.js'
+import { checkoutElementTypes, choiceStyles, maxCheckoutTexts, requiredCheckoutElements, styledCheckoutElements, mediaPath, normalizePhone, statuses, validMobile, videoSource } from '../catalog/model.js'
 import { variantChoices, variantGroups } from '../catalog/variant-schema.js'
 import { maxSurcharge, maxVariantGroups } from '../catalog/variants.js'
 
@@ -40,8 +40,27 @@ export const deliveryInput = z.object({
   defaultPrice: price.nullable(), free: z.boolean(), desk: z.boolean(),
   rates: z.record(wilayaCode, z.object({ enabled: z.boolean(), home: price.nullable(), desk: price.nullable() })),
 })
-export const checkoutInput = z.object({
+export const legacyCheckoutInput = z.object({
   variants: z.enum(choiceStyles), method: z.enum(choiceStyles), quantity: z.boolean(), breakdown: z.boolean(),
+})
+const checkoutElement = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/), type: z.enum(checkoutElementTypes),
+  style: z.enum(choiceStyles).optional(), text: z.string().trim().max(300).optional(), textAr: z.string().trim().max(300).optional(),
+}).transform(({ id, type, style, text, textAr }) => ({
+  id, type,
+  ...((styledCheckoutElements as readonly string[]).includes(type) ? { style: style ?? 'buttons' } : {}),
+  ...(type === 'text' ? { text: text ?? '', textAr: textAr ?? '' } : {}),
+}))
+export const checkoutInput = z.object({ layout: z.array(checkoutElement).max(30) }).superRefine(({ layout }, context) => {
+  const ids = new Set(layout.map(({ id }) => id))
+  const counts = new Map<string, number>()
+  for (const { type } of layout) counts.set(type, (counts.get(type) ?? 0) + 1)
+  const fail = (message: string) => context.addIssue({ code: 'custom', message, path: ['layout'] })
+  if (ids.size !== layout.length) fail('duplicate')
+  for (const type of requiredCheckoutElements) if (counts.get(type) !== 1) fail('required')
+  for (const [type, count] of counts) if (type !== 'text' && count > 1) fail('duplicate')
+  if ((counts.get('text') ?? 0) > maxCheckoutTexts) fail('texts')
+  if (layout.some(({ type, text, textAr }) => type === 'text' && !text && !textAr)) fail('text')
 })
 
 const detailFields = {
