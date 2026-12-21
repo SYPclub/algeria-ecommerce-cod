@@ -1,0 +1,7 @@
+groupe_id,groupe,groupe_ar,avec_prix,option,option_ar,supplement_da
+1,Taille,المقاس,oui,M,,0
+1,Taille,المقاس,oui,XL,,500
+2,Couleur,اللون,non,Noir,أسود,0
+2,Couleur,اللون,non,Blanc,أبيض,0
+3,Modèle,الطراز,oui,Standard,عادي,0
+3,Modèle,الطراز,oui,Premium,مميز,700
